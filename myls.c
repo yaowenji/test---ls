@@ -87,8 +87,16 @@ bool cmp_dictionary(char* a, char* b)//检查a与b的字典序大小
 
 bool cmp_time(char* a, char* b)//检查a与b的时间序大小
 {
-    (void)a; (void)b;
-    return strcmp(a, b) < 0;        /* 暂时按字典序，阶段 5 换真正的 */
+    struct stat sa, sb;
+    if(stat(a, &sa) < 0 || stat(b, &sb) < 0)//防止获取文件状态信息失败
+    {
+        return (strcmp(a, b) < 0);//若失败则按字典序排
+    }
+    if(sa.st_mtime != sb.st_mtime)
+    {
+        return (sa.st_mtime > sb.st_mtime);//若成功则说明a最近更改，应放在b前
+    }
+    return (strcmp(a, b) < 0);//若失败则按字典序排兜底
 }
 
 void sort_dictionary(struct fileid arr[], int l, int r, char* s)//针对字典顺序的快速排序
@@ -125,8 +133,35 @@ void sort_dictionary(struct fileid arr[], int l, int r, char* s)//针对字典�
 
 void sort_time(struct fileid arr[], int l, int r, char* s)
 {
-    (void)arr; (void)l; (void)r; (void)s;
-    /* 空实现，阶段 5 再写 */
+    (void)s;//防警告占位
+    if(l >= r)
+    {
+        return;
+    }
+    int i = l , j = r;
+    struct fileid pivot = arr[l + (r - l) / 2];//定义快速排序所需的基准点
+    while(i <= j)//
+    {
+        while(i <= r &&cmp_time(arr[i].name, pivot.name) == true)//从左找第一个>=pivot的
+        {
+            i++;
+        }
+        while (j >= l &&cmp_time(pivot.name, arr[j].name) == true)//从右找第一个<=pivot的
+        {
+            j--;
+        }
+        if(i <= j)
+        {
+            struct fileid t = arr[i];
+            arr[i] = arr[j];
+            arr[j] = t;
+            i++;
+            j--;
+        }
+    }
+    sort_time(arr, l, j, s);//通过递归划分左右部分再次排序以实现快速排序
+    sort_time(arr, i, r, s);
+
 }
 
 char filetype(char* s) //用于区分文件类型
@@ -239,9 +274,25 @@ void indexprocess(char* s) //用于处理目录下内容
         n++;
     }
     closedir(d);
-    sort_dictionary(arr, 0, n - 1, s);//导入字典序排序函数进行排序
 
-    if(ca['l'] != 0)//计算并输出总kb格式的磁盘块大小
+    if(ca['t'] != 0)
+    {
+        sort_time(arr, 0, n - 1, s);//若检测到命令t则按时间排
+    }else
+    {
+        sort_dictionary(arr, 0, n - 1, s);//反之则默认按字典序
+    }
+    if(ca['r'] != 0)//检测到命令r则整个反转
+    {
+        for(int i = 0 , j = n - 1 ; i < j ; i++, j--)
+        {
+            struct fileid t = arr[i];
+            arr[i] = arr[j];
+            arr[j] = t;
+        }
+    }
+
+    if(ca['l'] != 0 || ca['s'] != 0)//计算并输出总kb格式的磁盘块大小
     {
         long total = 0;
         for(int i = 0 ; i < n ; i++)
