@@ -20,16 +20,20 @@ struct fileid //用于存放文件路径与inode
     char name[PATH_MAX];//使用linux系统单条路径最高上限保证安全
     long unsigned int inode;
 };
+struct wide//用于-l对齐的各列最大宽度
+{
+    int inode, block, nlink, size, user, group;
+};
 
 char filetype(char* s);//提前声明                             
-void printfile(struct fileid flid, char* s);
+void printfile(struct fileid flid, struct wide *w, char* s);
 void indexprocess(char* s);
 bool cmp_dictionary(char* a, char* b);
 bool cmp_time(char* a, char* b);
 void sort_dictionary(struct fileid arr[], int l, int r, char* s);
 void sort_time(struct fileid arr[], int l, int r, char* s);
 
-void printfile(struct fileid flid, char* s) //用于打印出所需内容（输入参数为包含文件名称与inode的结构体与地址）
+void printfile(struct fileid flid, struct wide *w, char* s) //用于打印出所需内容（输入参数为包含文件名称与inode的结构体与地址）
 {
     (void)s;//暂时未使用s，先转为void防止报警
     const char *base = strrchr(flid.name, '/');//找到最后一个‘/’
@@ -40,14 +44,14 @@ void printfile(struct fileid flid, char* s) //用于打印出所需内容（输�
 
     if(ca['i'] != 0)//检测命令i
     {
-        printf("%8lu ", flid.inode);//显示inode号
+        printf("%*lu ",w->inode, flid.inode);//显示inode号
     }
 
     if(ca['l'] != 0 && ok != 0)//检测命令l
     {
         if(ca['s'] != 0)//检测命令s
         {
-            printf("%6ld ", (long)(st.st_blocks / 2));//把512字节块数的st_blocks转换为kb为单位并输出磁盘块数大小
+            printf("%*ld ",w->block, (long)(st.st_blocks / 2));//把512字节块数的st_blocks转换为kb为单位并输出磁盘块数大小
         }
 
         char perm[11];//建立权限字符缓冲区
@@ -69,13 +73,13 @@ void printfile(struct fileid flid, char* s) //用于打印出所需内容（输�
         char tbuf[64];
         strftime(tbuf, sizeof(tbuf), "%b %e %H:%M",localtime(&st.st_mtime));//先用st.st_mtime获取文件最后修改时间，再用localtime(&st.st_mtime)把time_t转成本地时间的struct tm*，最后用strftime函数按“月份缩写 日期 小时：分钟”的格式写入tbuf
 
-        printf("%s %3lu %-8s %-8s %8ld %s %s\n", perm, (unsigned long)st.st_nlink, ((pw != NULL) ? pw->pw_name : "?"),  ((gr != NULL) ? gr->gr_name : "?"),(long)st.st_size, tbuf, base);//依序输出权限字符串，硬链接数，用户名，组名，文件大小，格式化后修改时间，文件名
+        printf("%s %*lu %-*s %-*s %*ld %s %s\n", perm, w->nlink, (unsigned long)st.st_nlink, w->user, ((pw != NULL) ? pw->pw_name : "?"), w->group,  ((gr != NULL) ? gr->gr_name : "?"), w->size, (long)st.st_size, tbuf, base);//依序输出权限字符串，硬链接数，用户名，组名，文件大小，格式化后修改时间，文件名
         return;
     }
 
     if(ca['l'] == 0 && ca['s'] != 0 && ok != 0)
     {
-        printf("%6ld ", (long)(st.st_blocks / 2));//检测命令s,显示kb格式的磁盘块大小
+        printf("%*ld ", w->block, (long)(st.st_blocks / 2));//检测命令s,显示kb格式的磁盘块大小
     }
     printf("%s\n", base);//保险
 }
@@ -216,7 +220,18 @@ void indexprocess(char* s) //用于处理目录下内容
         struct fileid f;
         snprintf(f.name, sizeof(f.name), "%s", s);//使用snprintf函数格式化输出到字符串
         f.inode = (long unsigned int)st.st_ino;//将st中的inode赋值给f
-        printfile(f, s);//调用自定义的printfile函数打印出文件的名称
+
+        struct wide w = {0};//填充结构体w中的各项内容用于对齐
+        w.inode = snprintf(NULL, 0, "%lu", f.inode);//此类snprintf函数只返回对应格式化长度的大小
+        w.block = snprintf(NULL, 0, "%ld", (long)(st.st_blocks / 2));
+        w.nlink = snprintf(NULL, 0, "%lu", (unsigned long)(st.st_nlink));
+        w.size = snprintf(NULL, 0, "%ld", (long)(st.st_size));
+        struct passwd *pw = getpwuid(st.st_uid);
+        struct group  *gr = getgrgid(st.st_gid);
+        w.user = strlen((pw != NULL) ? pw->pw_name : "?");
+        w.group = strlen((gr != NULL) ? gr->gr_name : "?");
+
+        printfile(f, &w, s);//调用自定义的printfile函数打印出文件的名称
         return;
     }
 
@@ -295,6 +310,52 @@ void indexprocess(char* s) //用于处理目录下内容
         }
     }
 
+    struct wide w = {0};//对w全部设为0
+    if(ca['l'] != 0 || ca['i'] != 0 || ca['s'] != 0)//出现这三个命令时才需要设置输出的宽度
+    {
+        for(int i = 0 ; i < n ; i++)
+        {
+            struct stat stt;
+            if(lstat(arr[i].name, &stt) < 0)//获取状态失败则跳过
+            {
+                continue;
+            }
+            int len;
+            len = snprintf(NULL, 0, "%lu", arr[i].inode);//同样仅返回长度的值
+            if(len > w.inode)//取较大的值
+            {
+                w.inode = len;
+            }
+            len = snprintf(NULL, 0, "%ld", (long)(stt.st_blocks / 2));
+            if(len > w.block)
+            {
+                w.block = len;
+            }
+            len = snprintf(NULL, 0, "%lu", (unsigned long)(stt.st_nlink));
+            if(len > w.nlink)
+            {
+                w.nlink = len;
+            }
+            len = snprintf(NULL, 0, "%ld", (long)stt.st_size);
+            if(len > w.size)
+            {
+                w.size = len;
+            }
+            struct passwd *pw = getpwuid(stt.st_uid);
+            struct group  *gr = getgrgid(stt.st_gid);
+            len = strlen((pw != NULL) ? pw->pw_name : "?");
+            if(len > w.user)
+            {
+                w.user = len;
+            }
+            len = strlen((gr != NULL) ? gr->gr_name : "?");
+            if(len > w.group)
+            { 
+                w.group = len;
+            } 
+        }
+    }
+
     if(ca['l'] != 0 || ca['s'] != 0)//计算并输出总kb格式的磁盘块大小
     {
         long total = 0;
@@ -312,7 +373,7 @@ void indexprocess(char* s) //用于处理目录下内容
 
     for(int i = 0 ; i < n ; i++)//使用printfile逐个打印出文件名称
     {
-        printfile(arr[i], s);
+        printfile(arr[i], &w, s);
     }
 
     if(ca['R'] != 0)//检测子目录递归命令R
