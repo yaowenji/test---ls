@@ -223,7 +223,10 @@ void indexprocess(char* s) //用于处理目录下内容
     DIR *d = opendir(s);//使用opendir函数打开目录s，并返回指向目录流句柄类型DIR的指针到d
     if(d == NULL)//判断打开是否成功
     {
-        perror(s);
+        if(errno != EACCES)//在权限不足时跳过，避免刷屏
+        {
+            fprintf(stderr,"myls: cannot open '%s': %s\n", s, strerror(errno));//分别格式化错误的路径与将错误原因转化为可读文本的strerror(errno)按格式输出到标准错误流
+        }
         return;
     }
 
@@ -310,6 +313,26 @@ void indexprocess(char* s) //用于处理目录下内容
     for(int i = 0 ; i < n ; i++)//使用printfile逐个打印出文件名称
     {
         printfile(arr[i], s);
+    }
+
+    if(ca['R'] != 0)//检测子目录递归命令R
+    {
+        for(int i = 0 ; i < n ; i++)
+        {
+            struct stat sub;
+            if(lstat(arr[i].name, &sub) < 0 || S_ISDIR(sub.st_mode) == 0)//若不是目录或检测文目录状态失败则跳过
+            {
+                continue;
+            }
+            const char *base = strrchr(arr[i].name, '/');//找出arr[i].name中'/'的位置
+            base = ((base != NULL) ? base + 1 : arr[i].name);//若找到则跳过‘/’指向文件名，未找到则路径即为文件名
+            if(strcmp(base, ".") == 0 || strcmp(base, "..") == 0)//标识当前目录与父目录，需跳过，不能递归进这两个特殊目录，否则-aR无限递归
+            {
+                continue;
+            }
+            printf("\n%s:\n", arr[i].name);//打印子目录头
+            indexprocess(arr[i].name);//递归传递完整路径
+        }
     }
 
     free(arr);//释放内存防止泄漏
