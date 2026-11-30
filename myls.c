@@ -11,6 +11,7 @@
 #include <unistd.h>
 #include <pwd.h>
 #include <grp.h>
+#include <sys/ioctl.h>
 #include <limits.h>
 
 char ca[256] = {0};//用ASCII码充当下标，标记字母是否出现过的数组
@@ -370,10 +371,47 @@ void indexprocess(char* s) //用于处理目录下内容
         printf("total %ld\n", total);
     }
 
-
-    for(int i = 0 ; i < n ; i++)//使用printfile逐个打印出文件名称
+    int duolie = (ca['l'] == 0 && ca['1'] == 0 && ca['i'] == 0 && ca['s'] == 0 && isatty(STDOUT_FILENO) != 0);//整句用于判断是否需要多列输出，‘l'判断详细列表，’1‘判断强制每行一个，isatty(STDOUT_FILENO) != 0表示标准输出是终端
+    if(duolie != 0 && n > 0)//若需要多列输出的话
     {
-        printfile(arr[i], &w, s);
+        int maxlen = 0;
+        for(int i = 0 ; i < n ; i++)
+        {
+            const char* b = strrchr(arr[i].name, '/');
+            b = (b != NULL) ? (b + 1) : arr[i].name;
+            int l = strlen(b);
+            if(l > maxlen)//取最大的长度
+            {
+                maxlen = l;
+            }
+        }
+        struct winsize ws;//使用关于窗口大小的结构体winsize
+        int width = ((ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == 0 && ws.ws_col > 0) ? ws.ws_col : 80);//使用ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws)获取终端大小，成功且ws.ws_col > 0就用终端列数，否则回退到80
+        int col = (width / (maxlen + 2));//终端宽度除以每个文件所占的大小即为列数
+        if(col < 1)//防止maxlen + 2 > width时除出0
+        {
+            col = 1;
+        }
+        for(int i = 0 ; i < n ; i++)
+        {
+            const char *b = strrchr(arr[i].name, '/');
+            b = (b != NULL) ? (b + 1) : arr[i].name;
+            printf("%-*s", maxlen + 2, b);
+            if((i + 1) % col == 0) 
+            {
+                printf("\n");
+            }
+        }
+        if(n % col != 0)
+        {
+            printf("\n");
+        }
+    }else
+    {
+        for(int i = 0 ; i < n ; i++)//使用printfile逐个打印出文件名称
+        {
+            printfile(arr[i], &w, s);
+        }
     }
 
     if(ca['R'] != 0)//检测子目录递归命令R
