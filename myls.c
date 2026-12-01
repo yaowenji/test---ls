@@ -105,8 +105,16 @@ void printfile(struct fileid flid, struct wide *w, char* s) //用于打印出所
         struct passwd *pw = getpwuid(st.st_uid);//根据uid查出用户名
         struct group *gr = getgrgid(st.st_gid);//根据gid查出组名
         char tbuf[64];
-        strftime(tbuf, sizeof(tbuf), "%b %e %H:%M",localtime(&st.st_mtime));//先用st.st_mtime获取文件最后修改时间，再用localtime(&st.st_mtime)把time_t转成本地时间的struct tm*，最后用strftime函数按“月份缩写 日期 小时：分钟”的格式写入tbuf
-
+        time_t now = time(NULL);
+        struct tm *tm = localtime(&st.st_mtime);//用localtime(&st.st_mtime)把time_t转成本地时间的struct tm*
+        if(now - st.st_mtime > 15552000 || st.st_mtime > now)//六个月规则
+        {
+            strftime(tbuf, sizeof(tbuf), "%b %e  %Y", tm);//显示年份
+        }
+        else
+        {
+            strftime(tbuf, sizeof(tbuf), "%b %e %H:%M", tm);//显示时分
+        }
         printf("%s %*lu %-*s %-*s %*ld %s %s\n", perm, w->nlink, (unsigned long)st.st_nlink, w->user, ((pw != NULL) ? pw->pw_name : "?"), w->group,  ((gr != NULL) ? gr->gr_name : "?"), w->size, (long)st.st_size, tbuf, base);//依序输出权限字符串，硬链接数，用户名，组名，文件大小，格式化后修改时间，文件名
         return;
     }
@@ -209,7 +217,6 @@ void sort_time(struct fileid arr[], int l, int r, char* s)
     }
     sort_time(arr, l, j, s);//通过递归划分左右部分再次排序以实现快速排序
     sort_time(arr, i, r, s);
-
 }
 
 char filetype(char* s) //用于区分文件类型
