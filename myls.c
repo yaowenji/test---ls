@@ -14,6 +14,8 @@
 #include <sys/ioctl.h>
 #include <limits.h>
 
+#define COLOR_RESET "\033[0m"//定义用于重置颜色的宏
+
 char ca[256] = {0};//用ASCII码充当下标，标记字母是否出现过的数组
 
 struct fileid //用于存放文件路径与inode
@@ -26,13 +28,44 @@ struct wide//用于-l对齐的各列最大宽度
     int inode, block, nlink, size, user, group;
 };
 
-char filetype(char* s);//提前声明                             
+char filetype(char* s);//提前声明    
+static const char *color(mode_t m);                         
 void printfile(struct fileid flid, struct wide *w, char* s);
 void indexprocess(char* s);
 bool cmp_dictionary(char* a, char* b);
 bool cmp_time(char* a, char* b);
 void sort_dictionary(struct fileid arr[], int l, int r, char* s);
 void sort_time(struct fileid arr[], int l, int r, char* s);
+
+static const char *color(mode_t m)
+{
+    if(S_ISDIR(m) != 0)//若为目录则显示亮蓝
+    {
+        return "\033[01;34m";
+    }
+    if(S_ISLNK(m) != 0)//若为符号链接显示亮青
+    {
+        return "\033[01;36m";
+    }
+    if(S_ISREG(m) != 0 && (m & S_IXUSR) != 0)//可执行则显示亮绿
+    {
+        return "\033[01;32m";
+    }
+    if(S_ISCHR(m) != 0 || S_ISBLK(m) != 0)//设备显示亮黄
+    {
+        return "\033[01;33m";
+    }
+    if(S_ISFIFO(m) != 0)//管道显示黄
+    {
+        return "\033[33m";
+    }
+    if(S_ISSOCK(m) != 0)//套接字亮紫
+    {
+        return "\033[01;35m";
+    }
+
+    return NULL;//都不是则为普通文件，无色
+}
 
 void printfile(struct fileid flid, struct wide *w, char* s) //用于打印出所需内容（输入参数为包含文件名称与inode的结构体与地址）
 {
