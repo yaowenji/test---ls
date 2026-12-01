@@ -115,6 +115,16 @@ void printfile(struct fileid flid, struct wide *w, char* s) //用于打印出所
     {
         printf("%*ld ", w->block, (long)(st.st_blocks / 2));//检测命令s,显示kb格式的磁盘块大小
     }
+
+    if(ok != 0 && isatty(STDOUT_FILENO) != 0)//读取成功且标准输出连接到终端上时
+    {
+        const char *clr = color(st.st_mode);
+        if(clr != NULL)//当应该显示颜色时
+        {
+            printf("%s%s%s\n", clr, base, COLOR_RESET);//先显示带颜色的内容后立刻重置颜色
+            return;
+        }
+    }
     printf("%s\n", base);//保险
 }
 
@@ -429,7 +439,24 @@ void indexprocess(char* s) //用于处理目录下内容
         {
             const char *b = strrchr(arr[i].name, '/');
             b = (b != NULL) ? (b + 1) : arr[i].name;
-            printf("%-*s", maxlen + 2, b);
+            int vis = strlen(b);//可见宽度，不算颜色码
+            struct stat ss;
+            const char *clr = NULL;
+            if(isatty(STDOUT_FILENO) != 0 && lstat(arr[i].name, &ss) == 0)//检测能否正常读取与是否终端输出
+            {
+                clr = color(ss.st_mode);//将clr赋值为对应的颜色
+            }
+            if(clr != NULL)
+            {
+                printf("%s%s%s", clr, b, COLOR_RESET);
+            }else
+            {
+                printf("%s", b);//输出无色文字
+            }
+            for(int k = vis ; k < maxlen + 2 ; k++)
+            {
+                putchar(' ');//手动补空格，颜色码不参与宽度计算
+            }
             if((i + 1) % col == 0) 
             {
                 printf("\n");
