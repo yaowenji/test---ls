@@ -13,6 +13,7 @@
 #include <grp.h>
 #include <sys/ioctl.h>
 #include <limits.h>
+#include <locale.h>
 
 #define COLOR_RESET "\033[0m"//定义用于重置颜色的宏
 
@@ -138,7 +139,7 @@ void printfile(struct fileid flid, struct wide *w, char* s) //用于打印出所
 
 bool cmp_dictionary(char* a, char* b)//检查a与b的字典序大小
 {
-    return (strcmp(a, b) < 0);//返回true表示a在字典序上应排在b前面
+    return (strcoll(a, b) < 0);//返回true表示a在字典序上应排在b前面
 }
 
 bool cmp_time(char* a, char* b)//检查a与b的时间序大小
@@ -146,13 +147,13 @@ bool cmp_time(char* a, char* b)//检查a与b的时间序大小
     struct stat sa, sb;
     if(stat(a, &sa) < 0 || stat(b, &sb) < 0)//防止获取文件状态信息失败
     {
-        return (strcmp(a, b) < 0);//若失败则按字典序排
+        return (strcoll(a, b) < 0);//若失败则按字典序排
     }
     if(sa.st_mtime != sb.st_mtime)
     {
         return (sa.st_mtime > sb.st_mtime);//若成功则说明a最近更改，应放在b前
     }
-    return (strcmp(a, b) < 0);//若失败则按字典序排兜底
+    return (strcoll(a, b) < 0);//若失败则按字典序排兜底
 }
 
 void sort_dictionary(struct fileid arr[], int l, int r, char* s)//针对字典顺序的快速排序
@@ -496,6 +497,12 @@ void indexprocess(char* s) //用于处理目录下内容
             {
                 continue;
             }
+            DIR *test = opendir(arr[i].name);//先试打开，成功打目录头，打不开则跳过
+            if(test == NULL)
+            {
+                continue;
+            }
+            closedir(test);
             printf("\n%s:\n", arr[i].name);//打印子目录头
             indexprocess(arr[i].name);//递归传递完整路径
         }
@@ -506,6 +513,7 @@ void indexprocess(char* s) //用于处理目录下内容
 
 int main(int argc, char* argv[]) //主函数，读取命令行参数并加以处理
 {
+    setlocale(LC_ALL, "");
     int pathnum = 0;//路径的数量
     char* paths[argc > 1 ? argc : 1];//用于存入非选项的参数
 
@@ -527,14 +535,20 @@ int main(int argc, char* argv[]) //主函数，读取命令行参数并加以处
     {
         paths[pathnum++] = ".";//未给命令时使程序等价于ls .
     }
+    int printed = 0;//是否已输出过内容
     for(int i = 0 ; i < pathnum ; i++)//导入函数中对目录逐个处理
     {
         struct stat st;
         if(lstat(paths[i], &st) == 0 && S_ISDIR(st.st_mode) != 0 && (pathnum > 1 || ca['R'] != 0))//判断是否需要在列出目录之前打印“路径：”作为标题
         {
+            if(printed != 0)
+            {
+                printf("\n");
+            }
             printf("%s:\n", paths[i]);
         }
         indexprocess(paths[i]);
+        printed = 1;
     }
 
     return 0;
