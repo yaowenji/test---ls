@@ -435,9 +435,18 @@ void indexprocess(char* s) //用于处理目录下内容
         printf("total %ld\n", total);
     }
 
-    int duolie = (ca['l'] == 0 && ca['1'] == 0 && ca['i'] == 0 && ca['s'] == 0 && isatty(STDOUT_FILENO) != 0);//整句用于判断是否需要多列输出，‘l'判断详细列表，’1‘判断强制每行一个，isatty(STDOUT_FILENO) != 0表示标准输出是终端
+    int duolie = (ca['l'] == 0 && ca['1'] == 0 && isatty(STDOUT_FILENO) != 0);//整句用于判断是否需要多列输出，'l'判断详细列表，'1'判断强制每行一个，isatty表示标准输出是终端
     if(duolie != 0 && n > 0)//若需要多列输出的话
     {
+        int prefix_w = 0;//前缀宽度（-i 的 inode / -s 的块数）
+        if(ca['i'] != 0)
+        {
+            prefix_w += w.inode + 1;//inode 宽度 + 1 个空格
+        }
+        if(ca['s'] != 0)
+        {
+            prefix_w += w.block + 1;//块数宽度 + 1 个空格
+        }
         int maxlen = 0;
         for(int i = 0 ; i < n ; i++)
         {
@@ -449,10 +458,11 @@ void indexprocess(char* s) //用于处理目录下内容
                 maxlen = l;
             }
         }
-        struct winsize ws;//使用关于窗口大小的结构体winsize
-        int width = ((ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == 0 && ws.ws_col > 0) ? ws.ws_col : 80);//使用ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws)获取终端大小，成功且ws.ws_col > 0就用终端列数，否则回退到80
-        int col = (width / (maxlen + 2));//终端宽度除以每个文件所占的大小即为列数
-        if(col < 1)//防止maxlen + 2 > width时除出0
+        struct winsize ws;
+        int width = ((ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == 0 && ws.ws_col > 0) ? ws.ws_col : 80);//终端宽度，拿不到用 80
+        int col_w = prefix_w + maxlen + 2;//每列总宽度= 前缀 + 名字 + 2 空格间隔
+        int col = (width / col_w);//终端宽度除以每列宽度即为列数
+        if(col < 1)//防止 col_w > width 时除出 0
         {
             col = 1;
         }
@@ -462,23 +472,40 @@ void indexprocess(char* s) //用于处理目录下内容
             b = (b != NULL) ? (b + 1) : arr[i].name;
             int vis = strlen(b);//可见宽度，不算颜色码
             struct stat ss;
+            int ss_ok = (lstat(arr[i].name, &ss) == 0);
             const char *clr = NULL;
-            if(isatty(STDOUT_FILENO) != 0 && lstat(arr[i].name, &ss) == 0)//检测能否正常读取与是否终端输出
+            if(isatty(STDOUT_FILENO) != 0 && ss_ok != 0)//检测能否正常读取与是否终端输出
             {
                 clr = color(ss.st_mode);//将clr赋值为对应的颜色
             }
+
+            if(ca['i'] != 0)//-i
+            {
+                printf("%*lu ", w.inode, arr[i].inode);
+            }
+            if(ca['s'] != 0 && ss_ok != 0)//-s
+            {
+                printf("%*ld ", w.block, (long)(ss.st_blocks / 2));
+            }
+
             if(clr != NULL)
             {
                 printf("%s%s%s", clr, b, COLOR_RESET);
-            }else
+            }
+            else
             {
                 printf("%s", b);//输出无色文字
             }
-            for(int k = vis ; k < maxlen + 2 ; k++)
+
+            int is_last_in_row = (((i + 1) % col == 0) || (i == n - 1));//本行最后一个（换行点或全局最后一个）
+            if(is_last_in_row == 0)//不是本行最后一个才补空格，末尾干净
             {
-                putchar(' ');//手动补空格，颜色码不参与宽度计算
+                for(int k = vis ; k < maxlen + 2 ; k++)
+                {
+                    putchar(' ');//手动补空格，颜色码不参与宽度计算
+                }
             }
-            if((i + 1) % col == 0) 
+            if((i + 1) % col == 0)
             {
                 printf("\n");
             }
@@ -487,7 +514,8 @@ void indexprocess(char* s) //用于处理目录下内容
         {
             printf("\n");
         }
-    }else
+    }
+    else
     {
         for(int i = 0 ; i < n ; i++)//使用printfile逐个打印出文件名称
         {
