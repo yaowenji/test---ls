@@ -116,7 +116,20 @@ void printfile(struct fileid flid, struct wide *w, char* s) //用于打印出所
         {
             strftime(tbuf, sizeof(tbuf), "%b %e %H:%M", tm);//显示时分
         }
-        printf("%s %*lu %-*s %-*s %*ld %s %s\n", perm, w->nlink, (unsigned long)st.st_nlink, w->user, ((pw != NULL) ? pw->pw_name : "?"), w->group,  ((gr != NULL) ? gr->gr_name : "?"), w->size, (long)st.st_size, tbuf, base);//依序输出权限字符串，硬链接数，用户名，组名，文件大小，格式化后修改时间，文件名
+        const char *clr = NULL;//用于存放文件名对应的颜色码
+        if(isatty(STDOUT_FILENO) != 0)//读取成功且标准输出连接到终端上时
+        {
+            clr = color(st.st_mode);//将clr赋值为对应的颜色
+        }
+        printf("%s %*lu %-*s %-*s %*ld %s ", perm, w->nlink, (unsigned long)st.st_nlink, w->user, ((pw != NULL) ? pw->pw_name : "?"), w->group,  ((gr != NULL) ? gr->gr_name : "?"), w->size, (long)st.st_size, tbuf);//依序输出权限字符串，硬链接数，用户名，组名，文件大小，格式化后修改时间（文件名单独输出以便上色）
+        if(clr != NULL)//当应该显示颜色时
+        {
+            printf("%s%s%s\n", clr, base, COLOR_RESET);//先显示带颜色的文件名后立刻重置颜色
+        }
+        else
+        {
+            printf("%s\n", base);//输出无色的文件名
+        }
         return;
     }
 
@@ -145,7 +158,7 @@ bool cmp_dictionary(char* a, char* b)//检查a与b的字典序大小
 bool cmp_time(char* a, char* b)//检查a与b的时间序大小
 {
     struct stat sa, sb;
-    if(stat(a, &sa) < 0 || stat(b, &sb) < 0)//防止获取文件状态信息失败
+    if(lstat(a, &sa) < 0 || lstat(b, &sb) < 0)//防止获取文件状态信息失败
     {
         return (strcoll(a, b) < 0);//若失败则按字典序排
     }
